@@ -1,0 +1,72 @@
+# =============================================================
+# WorkGo 工单系统 —— Nginx 反向代理示例
+# -------------------------------------------------------------
+# 适用场景：在 192.0.2.200 上用 1Panel 的 Nginx 再包一层域名/HTTPS，
+#           把请求转发到宿主机上的 workgo 容器（127.0.0.1:18090）。
+#
+# 用法（二选一，不要重复配置）：
+#   1) 1Panel：网站 -> 设置 -> 反向代理，把下面 location / 的配置粘进去；
+#   2) 原生 Nginx：保存为 /etc/nginx/conf.d/workgo.conf，然后
+#        sudo nginx -t && sudo systemctl reload nginx
+#
+# 注意：client_max_body_size 必须 >= 应用侧 MAX_UPLOAD_MB（默认 10MB），
+#       这里给到 100m 留足余量；同时 UPLOAD_DIR 上报的文件由应用直接落盘。
+# =============================================================
+
+upstream workgo_backend {
+    server 127.0.0.1:18090;
+    keepalive 32;
+}
+
+server {
+    listen 80;
+    # 改成实际域名或 IP；若走 1Panel 域名站点，通常由 1Panel 生成 server_name
+    server_name group.example.com;
+
+    # 附件上传：与 MAX_UPLOAD_MB 匹配，建议保持 100m
+    client_max_body_size 100m;
+
+    # 可选：单独列出 /api，便于给接口单独加超时/限流/日志（也可以只保留下面的 location /）
+    location /api/ {
+        proxy_pass http://workgo_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header Connection        "";
+        proxy_connect_timeout 10s;
+        proxy_read_timeout    120s;
+        proxy_send_timeout    120s;
+        # 文件名下载由应用以 Content-Disposition 返回，无需 nginx 处理
+        proxy_buffering off;
+    }
+
+    # 前端静态页面与其它请求：整体转发给应用
+    # （应用自身托管 /app/public 下的 React 产物，未知路由回落 index.html）
+    location / {
+        proxy_pass http://workgo_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header Connection        "";
+        proxy_connect_timeout 10s;
+        proxy_read_timeout    60s;
+        proxy_send_timeout    60s;
+    }
+
+    # 健康检查透传（可选，便于监控直接探测 nginx 侧）
+    location = /api/health {
+        proxy_pass http://workgo_backend;
+        access_log off;
+    }
+
+    # 若启用 HTTPS：把 listen 改为 "443 ssl"，并在 1Panel 申请证书后由 1Panel 自动补齐
+    #   ssl_certificate     /path/to/fullchain.pem;
+    #   ssl_certificate_key /path/to/privkey.pem;
+    #   proxy_set_header X-Forwarded-Proto https;
+}

@@ -1,0 +1,64 @@
+# 独立部署：应用 + MySQL 全部在 Docker 里（适合专用服务器，如 192.0.2.100）
+# 使用：cp .env.standalone.example .env && 编辑 .env && docker compose -f docker-compose.standalone.yml up -d --build
+#
+# 与 docker-compose.yml 的区别：那个复用 1Panel 的 mysql 容器；这个自带 MySQL，
+# 数据落在命名卷 workgo_mysql，首次启动是空库，打开页面会进入 /setup 初始化向导。
+
+name: workgo
+
+services:
+  mysql:
+    image: mysql:8.4.13
+    container_name: workgo-mysql
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - workgo_mysql:/var/lib/mysql
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -u root -p"$$MYSQL_ROOT_PASSWORD" --silent']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - workgo
+
+  app:
+    build: .
+    container_name: workgo-app
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - '18090:4000'
+    env_file:
+      - .env
+    environment:
+      TZ: Asia/Shanghai
+      PORT: '4000'
+      MYSQL_HOST: mysql
+      PUBLIC_DIR: /app/public
+      UPLOAD_DIR: /app/data/uploads
+    volumes:
+      - workgo_uploads:/app/data/uploads
+    networks:
+      - workgo
+
+volumes:
+  workgo_mysql:
+    name: workgo_mysql
+  workgo_uploads:
+    name: workgo_uploads
+
+networks:
+  workgo:
+    name: workgo-net

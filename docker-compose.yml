@@ -1,0 +1,47 @@
+# WorkGo 工单系统 —— 单服务编排
+#
+# 部署位置：192.0.2.200（1Panel 宿主机）
+# 数据库：使用 1Panel 已有的 mysql 容器，不在此文件里重复定义（避免端口/数据冲突）。
+#         mysql 容器与 workgo 同处外部网络 1panel-network，应用内可用 DNS 名 mysql 连接。
+#
+# 使用：
+#   cp .env.example .env   # 填好 JWT_SECRET / MYSQL 口令
+#   sudo docker compose up -d --build
+#   sudo docker compose logs -f --tail=100 workgo
+
+name: workgo
+
+services:
+  workgo:
+    container_name: workgo-app
+    build: .
+    restart: always
+    ports:
+      - "18090:4000"
+    env_file:
+      - .env
+    environment:
+      # 容器内固定值，覆盖 .env 中的同名项；对外端口由上面的 ports 映射决定
+      PORT: "4000"
+      PUBLIC_DIR: /app/public
+      UPLOAD_DIR: /app/data/uploads
+    volumes:
+      # 附件持久化：命名卷固定名为 workgo_uploads，便于备份/迁移
+      - workgo_uploads:/app/data/uploads
+    networks:
+      - 1panel-network
+    # 不重复声明 healthcheck：直接复用镜像内的 HEALTHCHECK（wget http://127.0.0.1:4000/api/health）
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  workgo_uploads:
+    name: workgo_uploads
+
+networks:
+  # 1Panel 创建的外部网络，必须已存在（1Panel 安装 MySQL 后即有）
+  "1panel-network":
+    external: true
