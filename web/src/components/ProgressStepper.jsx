@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 /**
  * 通用步骤条：视觉沿用 Nothing 点阵设计（圆点 + 连线 + 红色当前节点）。
@@ -9,18 +9,31 @@ import React from 'react';
  *  - hint   : 右上角的小字（如当前节点序号）
  */
 export function ProgressStepper({ order, labels, status, title, hint }) {
+  const [open, setOpen] = useState(false);
   const index = order.indexOf(status);
   const count = order.length;
   const pct = index <= 0 || count <= 1 ? 0 : (index / (count - 1)) * 100;
   const left = count <= 1 ? 0 : 50 / count;
+  const current = labels[status] || status || '—';
 
   return (
-    <div className="stepper-block">
+    <div className={`stepper-block${open ? ' open' : ''}`}>
       {(title || hint) ? (
-        <div className="stepper-head">
-          <span className="eyebrow">{title}</span>
-          <span className="hint-text">{hint || ''}</span>
-        </div>
+        <button
+          type="button"
+          className="stepper-head"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <span className="stepper-head-main">
+            <span className="eyebrow">{title}</span>
+            <span className="stepper-now">{current}</span>
+          </span>
+          <span className="stepper-head-side">
+            <span className="hint-text">{hint || ''}</span>
+            <span className="stepper-caret" aria-hidden="true" />
+          </span>
+        </button>
       ) : null}
       <div
         className={`stepper ${count > 6 ? 'compact' : ''}`}

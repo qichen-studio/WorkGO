@@ -18,6 +18,26 @@ app.disable('x-powered-by');
 app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
 
+// 允许 Capacitor 打包的移动端（https://localhost / capacitor://localhost / app://localhost）跨域访问 API
+const MOBILE_ORIGINS = new Set([
+  'https://localhost',
+  'capacitor://localhost',
+  'http://localhost',
+  'app://localhost',
+]);
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && MOBILE_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,PUT,DELETE,OPTIONS');
+    if (req.method === 'OPTIONS') return res.status(204).end();
+  }
+  return next();
+});
+
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'workgo', time: new Date().toISOString() }));
 
 app.use('/api/setup', setupRoutes);

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">WorkGo</string>
+    <string name="title_activity_main">WorkGo</string>
+    <string name="package_name">ink.qichen.workgo</string>
+    <string name="custom_url_scheme">ink.qichen.workgo</string>
+</resources>

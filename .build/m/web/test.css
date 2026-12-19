@@ -1,0 +1,9 @@
+﻿html { -webkit-text-size-adjust: 100%; }
+body { overscroll-behavior-y: none; }
+.trow { -webkit-tap-highlight-color: transparent; }
+.btn:active, .seg button:active, .nav-item:active { opacity: .85; }
+.filters .select { flex: 1 1 calc(33.33% - 8px); min-width: 0; }
+.t-title .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-list .meta-row { gap: 10px; }
+.rail { padding-top: calc(10px + env(safe-area-inset-top)); }
+@media (max-width: 600px) { .main { padding: 14px 12px calc(40px + env(safe-area-inset-bottom)); } }

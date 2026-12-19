@@ -1,0 +1,15 @@
+{
+  "appId": "ink.qichen.workgo",
+  "appName": "WorkGo",
+  "webDir": "www",
+  "backgroundColor": "#050505",
+  "server": {
+    "url": "https://work.qichen.ink",
+    "androidScheme": "https",
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

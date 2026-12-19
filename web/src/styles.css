@@ -171,6 +171,28 @@ h3 {
   text-transform: uppercase;
 }
 
+/* 移动端折叠导航的汉堡按钮（桌面隐藏） */
+.nav-toggle {
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+.nav-toggle span {
+  display: block;
+  width: 100%;
+  height: 1.5px;
+  background: var(--ink);
+}
+
 .nav {
   display: flex;
   flex-direction: column;
@@ -838,14 +860,71 @@ h3 {
 
 .stepper-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stepper-head-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.stepper-now {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stepper-head-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.stepper-caret {
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.2s;
+}
+
+.stepper-block.open .stepper-caret {
+  transform: rotate(-135deg) translateY(-2px);
 }
 
 .stepper {
   grid-template-columns: repeat(var(--stepper-count, 5), minmax(0, 1fr));
 }
+
+/* 移动端：步骤条默认收起，点标题栏展开 */
+@media (max-width: 900px) {
+  .stepper-block .stepper {
+    display: none;
+  }
+  .stepper-block.open .stepper {
+    display: grid;
+  }
+  .stepper-head {
+    padding: 8px 0;
+  }
+}
+
 
 /* 8 节点（工作步骤条）更紧凑：隐藏序号 */
 .stepper.compact .step-no {
@@ -1855,53 +1934,83 @@ h3 {
     grid-template-columns: minmax(0, 1fr);
   }
   .rail {
-    position: static;
+    position: sticky;
+    top: 0;
+    z-index: 30;
     height: auto;
-    flex-direction: row;
-    align-items: center;
-    gap: 10px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
     border-right: 0;
     border-bottom: 1px solid var(--line);
-    padding: 10px 12px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .rail::-webkit-scrollbar {
-    display: none;
-  }
-  .brand-text,
-  .whoami,
-  .rail-foot .btn.ghost {
-    display: none;
+    padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+    background: rgba(5, 5, 5, 0.96);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    overflow: visible;
   }
   .brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
     padding: 0;
     flex: none;
+  }
+  .brand-text {
+    display: flex;
+  }
+  .brand-text b {
+    font-size: 15px;
+  }
+  .brand-text i {
+    font-size: 9px;
+    letter-spacing: 0.22em;
   }
   .brand-mark {
     width: 30px;
     height: 30px;
   }
+  /* 折叠导航：收起时只留标题栏与汉堡按钮，展开后向下显示菜单 */
+  .nav-panel {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 10px;
+    margin-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+  .app.nav-open .nav-panel {
+    display: flex;
+  }
   .nav {
-    flex-direction: row;
-    gap: 4px;
+    flex-direction: column;
+    gap: 2px;
     flex: none;
   }
   .nav-item {
-    padding: 7px 10px;
-    font-size: 12px;
+    padding: 11px 12px;
+    font-size: 13px;
     white-space: nowrap;
     flex: none;
   }
   .nav-item em {
-    display: none;
+    display: inline;
   }
   .rail-foot {
-    border-top: 0;
-    padding-top: 0;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
     margin-top: 0;
-    margin-left: auto;
     flex: none;
+  }
+  .whoami {
+    padding-left: 0;
+  }
+  .rail-foot .btn.ghost {
+    display: inline-flex;
+    width: 100%;
+    justify-content: flex-start;
+    padding-left: 12px;
   }
   .main {
     padding: 18px 14px 50px;
@@ -2217,3 +2326,39 @@ h3 {
 }
 .attach-del:hover { color: #ff6b6b; border-color: #ff6b6b; }
 .attach-del:disabled { opacity: 0.4; cursor: not-allowed; }
+
+
+/* ---------- mobile polish (<= 900px) ---------- */
+@media (max-width: 900px) {
+  html { -webkit-text-size-adjust: 100%; }
+  body { overscroll-behavior-y: none; }
+  .trow { -webkit-tap-highlight-color: transparent; }
+  .trow:active { background: #121212; }
+  .btn:active, .seg button:active, .nav-item:active { opacity: .85; }
+  .filters { gap: 8px; }
+  .filters .select { flex: 1 1 calc(33.33% - 8px); min-width: 0; }
+  .filters .search { min-width: 0; }
+  .filters .search input { font-size: 16px; }
+  .seg { width: 100%; }
+  .seg button { flex: 1 0 auto; }
+  .table:not(.utable) .trow { padding: 13px 12px; }
+  .t-title { min-width: 0; }
+  .t-title .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .page-actions { gap: 8px; }
+  .page-actions .btn { flex: 1 1 auto; }
+  .input, .select, .textarea { font-size: 16px; }
+  .filters .select { font-size: 13px; }
+  .row-actions { flex-wrap: wrap; }
+  .detail .row-actions .btn { flex: 1 1 auto; }
+  .meta-list .meta-row { gap: 10px; }
+  .trow { -webkit-touch-callout: none; }
+  .nav-toggle { display: inline-flex; }
+}
+@media (max-width: 600px) {
+  .main { padding: 14px 12px calc(40px + env(safe-area-inset-bottom)); }
+  .filters .select { flex: 1 1 calc(50% - 8px); }
+  .kpi-grid { grid-template-columns: minmax(0, 1fr); }
+  .panel-head { padding: 12px 14px; }
+  .page-head { margin-bottom: 16px; padding-bottom: 14px; }
+  .seg button { padding: 0 9px; font-size: 12px; }
+}
