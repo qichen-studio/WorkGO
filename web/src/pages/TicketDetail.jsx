@@ -4,8 +4,10 @@ import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import {
   CATEGORY_EN, PRIORITY, ROLE, STATUS, STATUS_ORDER,
+  WORK_STATUS, WORK_ORDER, WORK_FLOW,
   fileExt, fmtDate, fmtSize, timeAgo,
 } from '../utils.js';
+import { ProgressStepper } from '../components/ProgressStepper.jsx';
 
 const FLOW = {
   new: ['accepted', 'processing', 'closed'],
@@ -19,24 +21,16 @@ const EVENT_LABEL = {
   created: '创建工单',
   assigned: '指派变更',
   status: '状态变更',
+  work_status: '工作进度变更',
+  progress_view: '进度展示切换',
   priority: '优先级变更',
   comment: '回复',
   attachment: '附件',
   attachment_deleted: '删除附件',
 };
 
-function Stepper({ status }) {
-  const index = STATUS_ORDER.indexOf(status);
-  return (
-    <div className="stepper">
-      {STATUS_ORDER.map((s, i) => (
-        <div key={s} className={`step ${i < index ? 'done' : ''} ${i === index ? 'now' : ''}`}>
-          {STATUS[s].label}
-        </div>
-      ))}
-    </div>
-  );
-}
+const STATUS_LABELS = Object.fromEntries(STATUS_ORDER.map((s) => [s, STATUS[s].label]));
+const WORK_LABELS = Object.fromEntries(WORK_ORDER.map((s) => [s, WORK_STATUS[s].label]));
 
 export default function TicketDetail() {
   const { id } = useParams();
@@ -70,6 +64,9 @@ export default function TicketDetail() {
 
   const t = data?.ticket;
   const perms = data?.permissions;
+
+  // 进度展示方式由工单上的 progress_view 决定（服务器持久化，仅管理员可切换）
+  const stepperView = (t?.progress_view || 'work') === 'ticket' ? 'ticket' : 'work';
 
   const assignees = users;
 
@@ -172,6 +169,15 @@ export default function TicketDetail() {
     (s, i, arr) => arr.indexOf(s) === i,
   );
 
+  const workStatus = t.work_status || 'pending';
+  const workIndex = WORK_ORDER.indexOf(workStatus);
+  const workNext = WORK_FLOW[workStatus] || [];
+  // 已交付之后不再走普通流转，只保留「交付打回 / 交付通过」两个动作
+  const workDropdown = workStatus === 'delivered'
+    ? []
+    : [workStatus, ...(perms.canWorkManage ? workNext : [])].filter((s, i, arr) => arr.indexOf(s) === i);
+  const canDeliverDecision = perms.canWorkManage && workStatus === 'delivered';
+
   return (
     <>
       <header className="page-head">
@@ -204,12 +210,34 @@ export default function TicketDetail() {
             </div>
             <h1>{t.title}</h1>
             <div className="row-actions">
-              <span className={`badge ${STATUS[t.status]?.tone || ''}`}><i className="dot" />{STATUS[t.status]?.label || t.status}</span>
               <span className={`prio ${t.priority}`} style={{ alignSelf: 'center' }}>{PRIORITY[t.priority]?.en}</span>
               <span className="hint-text" style={{ alignSelf: 'center' }}>由 {t.reporter_name} 提交</span>
               {t.assignee_name ? <span className="hint-text" style={{ alignSelf: 'center' }}>· {t.assignee_name} 处理</span> : null}
             </div>
-            <Stepper status={t.status} />
+
+            <div className="progress-status-bar">
+              {stepperView === 'ticket'
+                ? <span className={`badge ${STATUS[t.status]?.tone || ''}`}><i className="dot" />{STATUS[t.status]?.label || t.status}</span>
+                : <span className={`badge ${WORK_STATUS[workStatus]?.tone || ''}`}><i className="dot" />{WORK_STATUS[workStatus]?.label || workStatus}</span>}
+            </div>
+
+            {stepperView === 'ticket' ? (
+              <ProgressStepper
+                order={STATUS_ORDER}
+                labels={STATUS_LABELS}
+                status={t.status}
+                title="FLOW / 工单"
+                hint={`${String(Math.max(0, STATUS_ORDER.indexOf(t.status)) + 1).padStart(2, '0')} / ${STATUS_ORDER.length}`}
+              />
+            ) : (
+              <ProgressStepper
+                order={WORK_ORDER}
+                labels={WORK_LABELS}
+                status={workStatus}
+                title="FLOW / 工作"
+                hint={`${String(Math.max(0, workIndex) + 1).padStart(2, '0')} / ${WORK_ORDER.length}`}
+              />
+            )}
           </div>
 
           <div className="detail-body">{t.description}</div>
@@ -295,6 +323,28 @@ export default function TicketDetail() {
                   )}
                 </dd>
               </div>
+
+              <div className="meta-row">
+                <dt>工作进度</dt>
+                <dd>
+                  {canDeliverDecision ? (
+                    <span className={`badge ${WORK_STATUS[workStatus]?.tone || ''}`}><i className="dot" />{WORK_STATUS[workStatus]?.label}</span>
+                  ) : perms.canWorkManage && workDropdown.length > 1 ? (
+                    <select
+                      className="select"
+                      style={{ height: 28, fontSize: 12, padding: '0 26px 0 8px' }}
+                      value={workStatus}
+                      onChange={(e) => patch('work_status', e.target.value)}
+                      disabled={saving}
+                    >
+                      {workDropdown.map((s) => <option key={s} value={s}>{WORK_STATUS[s]?.label || s}</option>)}
+                    </select>
+                  ) : (
+                    <span className={`badge ${WORK_STATUS[workStatus]?.tone || ''}`}><i className="dot" />{WORK_STATUS[workStatus]?.label || workStatus}</span>
+                  )}
+                </dd>
+              </div>
+
               <div className="meta-row">
                 <dt>优先级</dt>
                 <dd>
@@ -323,10 +373,35 @@ export default function TicketDetail() {
               <div className="meta-row"><dt>提交人</dt><dd>{t.reporter_name}</dd></div>
               <div className="meta-row"><dt>分类</dt><dd>{t.category}</dd></div>
               <div className="meta-row"><dt>创建时间</dt><dd className="mono">{fmtDate(t.created_at)}</dd></div>
+              {t.work_step_at ? <div className="meta-row"><dt>工作进度更新</dt><dd className="mono">{fmtDate(t.work_step_at)}</dd></div> : null}
               <div className="meta-row"><dt>最近更新</dt><dd className="mono">{fmtDate(t.updated_at)}</dd></div>
               {t.resolved_at ? <div className="meta-row"><dt>解决时间</dt><dd className="mono">{fmtDate(t.resolved_at)}</dd></div> : null}
               {t.closed_at ? <div className="meta-row"><dt>关闭时间</dt><dd className="mono">{fmtDate(t.closed_at)}</dd></div> : null}
             </dl>
+
+            {canDeliverDecision ? (
+              <div style={{ padding: 12, borderTop: '1px solid #1a1a1a' }}>
+                <div className="hint-text" style={{ marginBottom: 8 }}>交付验收 · 已交付</div>
+                <div className="row-actions" style={{ flexDirection: 'column' }}>
+                  <button
+                    className="btn primary small"
+                    style={{ width: '100%', justifyContent: 'flex-start' }}
+                    disabled={saving}
+                    onClick={() => patch('work_status', 'completed')}
+                  >
+                    交付通过 → 已完成
+                  </button>
+                  <button
+                    className="btn small"
+                    style={{ width: '100%', justifyContent: 'flex-start' }}
+                    disabled={saving}
+                    onClick={() => patch('work_status', 'to_confirm')}
+                  >
+                    交付打回 → 待确认
+                  </button>
+                </div>
+              </div>
+            ) : null}
 
             {perms.canClose ? (
               <div style={{ padding: 12, borderTop: '1px solid #1a1a1a' }}>

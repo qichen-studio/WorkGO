@@ -8,6 +8,38 @@ export const STATUS = {
 
 export const STATUS_ORDER = ['new', 'accepted', 'processing', 'resolved', 'closed'];
 
+// 工作步骤条：与工单状态（STATUS）相互独立的一套进度，共 8 个节点
+export const WORK_STATUS = {
+  pending: { label: '待受理', tone: 'work-pending' },
+  to_confirm: { label: '待确认', tone: 'work-to_confirm' },
+  confirmed: { label: '已确认', tone: 'work-confirmed' },
+  making: { label: '制作中', tone: 'work-making' },
+  to_deliver: { label: '待交付', tone: 'work-to_deliver' },
+  delivered: { label: '已交付', tone: 'work-delivered' },
+  completed: { label: '已完成', tone: 'work-completed' },
+  closed: { label: '已关闭', tone: 'work-closed' },
+};
+
+export const WORK_ORDER = [
+  'pending', 'to_confirm', 'confirmed', 'making',
+  'to_deliver', 'delivered', 'completed', 'closed',
+];
+
+// 已交付之后不走普通流转：只能「交付打回」（回到待确认）或「交付通过」（直接进入已完成）
+export const WORK_FLOW = {
+  pending: ['to_confirm', 'closed'],
+  to_confirm: ['confirmed', 'pending', 'closed'],
+  confirmed: ['making', 'to_confirm', 'closed'],
+  making: ['to_deliver', 'confirmed', 'closed'],
+  to_deliver: ['delivered', 'making', 'closed'],
+  delivered: [],
+  completed: ['closed'],
+  closed: ['pending'],
+};
+
+// 工单列表 / 统计里「待处理」的工作进度集合
+export const WORK_OPEN = ['pending', 'to_confirm', 'confirmed', 'making', 'to_deliver'];
+
 export const PRIORITY = {
   low: { label: '低', en: 'LOW' },
   normal: { label: '普通', en: 'NORMAL' },

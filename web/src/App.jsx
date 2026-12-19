@@ -7,7 +7,6 @@ import Setup from './pages/Setup.jsx';
 import Tickets from './pages/Tickets.jsx';
 import TicketDetail from './pages/TicketDetail.jsx';
 import NewTicket from './pages/NewTicket.jsx';
-import Stats from './pages/Stats.jsx';
 import Settings from './pages/Settings.jsx';
 
 function Splash() {
@@ -50,14 +49,6 @@ function Shell() {
             
             <span>工单队列</span>
             {stats ? <em>{String(stats.pending).padStart(2, '0')}</em> : null}
-          </NavLink>
-          <NavLink to="/stats" className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
-            
-            <span>数据看板</span>
-          </NavLink>
-          <NavLink to="/tickets/new" className={({ isActive }) => `nav-item accent${isActive ? ' active' : ''}`}>
-            
-            <span>新建工单</span>
           </NavLink>
           <NavLink to="/settings/profile" className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
             
@@ -105,7 +96,6 @@ export default function App() {
           <Route path="/tickets" element={<Tickets />} />
           <Route path="/tickets/new" element={<NewTicket />} />
           <Route path="/tickets/:id" element={<TicketDetail />} />
-          <Route path="/stats" element={<Stats />} />
           <Route path="/settings" element={<Navigate to="/settings/profile" replace />} />
           <Route path="/settings/profile" element={<Settings tab="profile" />} />
           <Route path="/settings/system" element={<AdminOnly><Settings tab="system" /></AdminOnly>} />

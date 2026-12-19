@@ -1,4 +1,4 @@
-# 独立部署：应用 + MySQL 全部在 Docker 里（适合专用服务器，如 192.0.2.100）
+# 独立部署：应用 + MySQL 全部在 Docker 里（适合专用服务器，如 192.168.1.100）
 # 使用：cp .env.standalone.example .env && 编辑 .env && docker compose -f docker-compose.standalone.yml up -d --build
 #
 # 与 docker-compose.yml 的区别：那个复用 1Panel 的 mysql 容器；这个自带 MySQL，

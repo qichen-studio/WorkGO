@@ -63,6 +63,45 @@ async function upgradeSchema(conn) {
     }
   }
 
+  // 工作步骤条：tickets.work_status / work_step_at（与工单状态 status 独立的第二套进度）
+  const [ticketCols] = await conn.query(
+    `SELECT COLUMN_NAME AS name
+       FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'tickets'`,
+    [config.mysql.database],
+  );
+  const ticketExisting = new Set(ticketCols.map((c) => c.name));
+  const workStatusEnum = "ENUM('pending','to_confirm','confirmed','making','to_deliver','delivered','completed','closed')";
+  if (!ticketExisting.has('work_status')) {
+    await conn.query(
+      `ALTER TABLE tickets ADD COLUMN work_status ${workStatusEnum} NOT NULL DEFAULT 'pending', ADD COLUMN work_step_at DATETIME NULL, ADD KEY idx_tickets_work_status (work_status)`,
+    );
+    console.log('[workgo] schema upgrade: tickets.work_status, tickets.work_step_at');
+  } else {
+    // 已存在时只补齐枚举里可能缺少的值（以后再加状态时不用手动改表）
+    const [wc] = await conn.query(
+      `SELECT COLUMN_TYPE AS type FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'tickets' AND COLUMN_NAME = 'work_status'`,
+      [config.mysql.database],
+    );
+    const type = (wc[0] && wc[0].type) || '';
+    const wanted = ['pending', 'to_confirm', 'confirmed', 'making', 'to_deliver', 'delivered', 'completed', 'closed'];
+    const missing = wanted.filter((v) => !type.includes(`'${v}'`));
+    if (missing.length) {
+      await conn.query(`ALTER TABLE tickets MODIFY COLUMN work_status ${workStatusEnum} NOT NULL DEFAULT 'pending'`);
+      console.log(`[workgo] schema upgrade: tickets.work_status += ${missing.join(', ')}`);
+    }
+  }
+  if (!ticketExisting.has('work_step_at')) {
+    await conn.query('ALTER TABLE tickets ADD COLUMN work_step_at DATETIME NULL');
+    console.log('[workgo] schema upgrade: tickets.work_step_at');
+  }
+  // 进度展示方式：ticket（工单进度）/ work（工作进度），由管理员切换
+  if (!ticketExisting.has('progress_view')) {
+    await conn.query("ALTER TABLE tickets ADD COLUMN progress_view ENUM('ticket','work') NOT NULL DEFAULT 'work'");
+    console.log('[workgo] schema upgrade: tickets.progress_view');
+  }
+
   // 角色收敛为 admin / user 两种（旧的 agent / reporter 全部映射为 user）
   const [roleCols] = await conn.query(
     `SELECT COLUMN_TYPE AS type FROM information_schema.COLUMNS

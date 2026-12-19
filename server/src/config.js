@@ -10,9 +10,9 @@ export const config = {
   mysql: {
     host: process.env.MYSQL_HOST || '127.0.0.1',
     port: Number(process.env.MYSQL_PORT || 3306),
-    user: process.env.MYSQL_USER || 'workgo',
+    user: process.env.MYSQL_USER || 'work_web_001',
     password: process.env.MYSQL_PASSWORD || '',
-    database: process.env.MYSQL_DATABASE || 'workgo',
+    database: process.env.MYSQL_DATABASE || 'work_web_001',
     // MySQL 8 的 caching_sha2_password 走非 TLS 连接时需要 RSA 公钥；
     // 本项目固定跑在可信内网 / 容器网络里，允许自动获取公钥。
     allowPublicKeyRetrieval: true,

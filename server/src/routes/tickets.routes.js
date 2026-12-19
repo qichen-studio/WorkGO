@@ -17,6 +17,33 @@ const STATUS_FLOW = {
 };
 
 const STATUS_LABEL = { new: '待受理', accepted: '已受理', processing: '处理中', resolved: '已解决', closed: '已关闭' };
+
+// 工作步骤条：与工单状态 status 相互独立的一套进度，共 8 个节点
+const WORK_ORDER = ['pending', 'to_confirm', 'confirmed', 'making', 'to_deliver', 'delivered', 'completed', 'closed'];
+const WORK_LABEL = {
+  pending: '待受理',
+  to_confirm: '待确认',
+  confirmed: '已确认',
+  making: '制作中',
+  to_deliver: '待交付',
+  delivered: '已交付',
+  completed: '已完成',
+  closed: '已关闭',
+};
+// 已交付之后不再走普通流转：只能「交付打回」（回到待确认）或「交付通过」（直接进入已完成）
+const WORK_FLOW = {
+  pending: ['to_confirm', 'closed'],
+  to_confirm: ['confirmed', 'pending', 'closed'],
+  confirmed: ['making', 'to_confirm', 'closed'],
+  making: ['to_deliver', 'confirmed', 'closed'],
+  to_deliver: ['delivered', 'making', 'closed'],
+  delivered: [],
+  completed: ['closed'],
+  closed: ['pending'],
+};
+const WORK_OPEN = ['pending', 'to_confirm', 'confirmed', 'making', 'to_deliver'];
+// 进度展示方式（工单进度 / 工作进度二选一，仅管理员可切换）
+const PROGRESS_VIEW_LABEL = { ticket: '工单进度', work: '工作进度' };
 const PRIORITY_LABEL = { low: '低', normal: '普通', high: '高', urgent: '紧急' };
 const CATEGORIES = ['网络', '硬件', '软件', '账号权限', '其他'];
 
@@ -58,9 +85,20 @@ router.get('/tickets', requireAuth, async (req, res) => {
   }
 
   const { status, priority, category, q, assignee, scope } = req.query;
-  if (status && STATUS_LABEL[status]) {
+  // status 筛选统一按工作进度（work_status）口径，兼容旧 status 参数
+  const statusFilter = status && status !== 'all' ? String(status) : '';
+  if (req.query.work_status === 'open' || statusFilter === 'open') {
+    where.push(`t.work_status IN (${WORK_OPEN.map(() => '?').join(',')})`);
+    params.push(...WORK_OPEN);
+  } else if ((req.query.work_status && WORK_LABEL[req.query.work_status])) {
+    where.push('t.work_status = ?');
+    params.push(req.query.work_status);
+  } else if (statusFilter && WORK_LABEL[statusFilter]) {
+    where.push('t.work_status = ?');
+    params.push(statusFilter);
+  } else if (statusFilter && STATUS_LABEL[statusFilter]) {
     where.push('t.status = ?');
-    params.push(status);
+    params.push(statusFilter);
   }
   if (priority && PRIORITY_LABEL[priority]) {
     where.push('t.priority = ?');
@@ -99,6 +137,7 @@ router.get('/tickets', requireAuth, async (req, res) => {
   );
   const items = await db.query(
     `SELECT t.id, t.ticket_no, t.title, t.category, t.priority, t.status,
+            t.work_status, t.work_step_at, t.progress_view,
             t.created_at, t.updated_at, t.resolved_at, t.closed_at,
             r.display_name AS reporter_name, a.display_name AS assignee_name,
             t.assignee_id,
@@ -161,6 +200,9 @@ router.get('/tickets/:id', requireAuth, async (req, res) => {
       canDelete: admin,
       canComment: admin || isAssignee || ticket.reporter_id === req.user.id,
       canClose: ticket.status !== 'closed' && (admin || ticket.reporter_id === req.user.id),
+      canWorkManage: admin || isAssignee,
+      canSwitchView: admin,
+      workNext: WORK_FLOW[ticket.work_status] || [],
       isOwner: ticket.reporter_id === req.user.id,
     },
   });
@@ -211,11 +253,58 @@ router.patch('/tickets/:id', requireAuth, async (req, res) => {
   const manage = isAdmin(req.user.role) || ticket.assignee_id === req.user.id;
   const body = req.body || {};
   const updates = [];
+  let deliveredAction = null; // 'approve' | 'reject'，用于时间线描述
+  let viewSwitched = null; // 'ticket' | 'work'，用于时间线描述
+
+  // 进度展示方式：只有管理员可以切换，切换记录写入 ACTIVITY
+  if (body.progress_view !== undefined && body.progress_view !== (ticket.progress_view || 'work')) {
+    if (!isAdmin(req.user.role)) {
+      return res.status(403).json({ error: '只有管理员可以切换进度展示方式' });
+    }
+    if (!PROGRESS_VIEW_LABEL[body.progress_view]) {
+      return res.status(400).json({ error: '进度展示方式取值不正确' });
+    }
+    viewSwitched = body.progress_view;
+    updates.push(['progress_view', body.progress_view]);
+  }
+
+  if (body.work_status !== undefined && body.work_status !== ticket.work_status) {
+    // 工作步骤条：只有管理员或该工单的处理人可以推进
+    if (!manage) {
+      return res.status(403).json({ error: '只有管理员或处理人可以变更工作进度' });
+    }
+    const target = body.work_status;
+    if (!WORK_LABEL[target]) {
+      return res.status(400).json({ error: '工作进度取值不正确' });
+    }
+    if (ticket.work_status === 'delivered') {
+      // 已交付之后：交付打回 → 待确认；交付通过 → 已完成
+      if (target === 'to_confirm') {
+        deliveredAction = 'reject';
+        updates.push(['work_status', 'to_confirm']);
+      } else if (target === 'completed') {
+        deliveredAction = 'approve';
+        updates.push(['work_status', 'completed']);
+      } else {
+        return res.status(400).json({
+          error: `已交付的工单只能选择「交付打回」（回到待确认）或「交付通过」（进入已完成）`,
+        });
+      }
+    } else {
+      const allowed = WORK_FLOW[ticket.work_status] || [];
+      if (!allowed.includes(target)) {
+        return res.status(400).json({
+          error: `工作进度不能从「${WORK_LABEL[ticket.work_status]}」直接变更为「${WORK_LABEL[target]}」`,
+        });
+      }
+      updates.push(['work_status', target]);
+    }
+  }
 
   if (!manage) {
     if (body.status === 'closed' && ticket.status !== 'closed' && ticket.reporter_id === req.user.id) {
       updates.push(['status', 'closed']);
-    } else {
+    } else if (!updates.length) {
       return res.status(403).json({ error: '只有处理人可以变更工单状态' });
     }
   } else {
@@ -267,6 +356,7 @@ router.patch('/tickets/:id', requireAuth, async (req, res) => {
   if (updates.some(([k, v]) => k === 'status' && !['resolved', 'closed'].includes(v))) {
     extra.push('resolved_at = NULL', 'closed_at = NULL');
   }
+  if (updates.some(([k]) => k === 'work_status')) extra.push('work_step_at = NOW()');
 
   await db.exec(
     `UPDATE tickets SET ${sets}, ${extra.length ? `${extra.join(', ')}, ` : ''}updated_at = NOW() WHERE id = ?`,
@@ -276,6 +366,18 @@ router.patch('/tickets/:id', requireAuth, async (req, res) => {
   const statusChange = updates.find(([k]) => k === 'status');
   if (statusChange) {
     await logEvent(ticket.id, req.user.id, 'status', `状态变更为「${STATUS_LABEL[statusChange[1]]}」`);
+  }
+  const workChange = updates.find(([k]) => k === 'work_status');
+  if (workChange) {
+    const detail = deliveredAction === 'approve'
+      ? '交付通过，工作进度进入「已完成」'
+      : deliveredAction === 'reject'
+        ? '交付打回，工作进度回到「待确认」'
+        : `工作进度变更为「${WORK_LABEL[workChange[1]]}」`;
+    await logEvent(ticket.id, req.user.id, 'work_status', detail);
+  }
+  if (viewSwitched) {
+    await logEvent(ticket.id, req.user.id, 'progress_view', `进度展示切换为「${PROGRESS_VIEW_LABEL[viewSwitched]}」`);
   }
   const prioChange = updates.find(([k]) => k === 'priority');
   if (prioChange) {
@@ -361,4 +463,8 @@ router.post('/tickets/:id/comments', requireAuth, async (req, res) => {
   res.status(201).json({ comment });
 });
 
-export { router as ticketRoutes, CATEGORIES, STATUS_LABEL, PRIORITY_LABEL };
+export {
+  router as ticketRoutes,
+  CATEGORIES, STATUS_LABEL, PRIORITY_LABEL,
+  WORK_ORDER, WORK_LABEL, WORK_FLOW,
+};

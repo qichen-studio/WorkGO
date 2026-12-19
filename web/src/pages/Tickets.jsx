@@ -1,13 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
-import { PRIORITY, STATUS, STATUS_ORDER, fmtDate, timeAgo } from '../utils.js';
+import {
+  PRIORITY, STATUS, STATUS_ORDER, WORK_STATUS, WORK_ORDER, WORK_OPEN,
+  fmtDate, timeAgo,
+} from '../utils.js';
 
 const TABS = [{ value: 'all', label: '全部' }, ...STATUS_ORDER.map((s) => ({ value: s, label: STATUS[s].label }))];
+const WORK_TABS = [{ value: 'all', label: '全部' }, ...WORK_ORDER.map((s) => ({ value: s, label: WORK_STATUS[s].label }))];
+// 注：'open' 不在 WORK_TABS 里，单独作为尾部按钮渲染（对应后端 WORK_OPEN 集合）
 
 export default function Tickets() {
   const navigate = useNavigate();
-  const [filters, setFilters] = useState({ status: 'all', priority: 'all', category: 'all', assignee: 'all', q: '' });
+  const [filters, setFilters] = useState({ status: 'all', work_status: 'all', priority: 'all', category: 'all', assignee: 'all', q: '' });
+  const [view, setView] = useState('ticket');
   const [searchText, setSearchText] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize] = useState(20);
@@ -44,7 +50,16 @@ export default function Tickets() {
     let alive = true;
     setLoading(true);
     setError('');
-    api.tickets({ ...filters, page, pageSize })
+    // 「状态」统一按工作进度口径：工单视图也把所选状态作为 work_status 发送
+    const statusValue = view === 'work' ? filters.work_status : filters.status;
+    const params = {
+      ...filters,
+      status: 'all',
+      work_status: statusValue && statusValue !== 'all' ? statusValue : 'all',
+      page,
+      pageSize,
+    };
+    api.tickets(params)
       .then((d) => {
         if (!alive) return;
         setItems(d.items || []);
@@ -53,11 +68,22 @@ export default function Tickets() {
       .catch((e) => { if (alive) setError(e.message || '加载失败'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [filters, page, pageSize]);
+  }, [filters, page, pageSize, view]);
 
   const tabCount = useMemo(() => {
+    // 状态页签计数也按工作进度分布，和筛选结果保持一致
     const map = { all: Number(stats?.totals?.total || 0) };
-    (stats?.status || []).forEach((s) => { map[s.value] = s.count; });
+    (stats?.workStatus || []).forEach((s) => { map[s.value] = s.count; });
+    return map;
+  }, [stats]);
+
+  const workTabCount = useMemo(() => {
+    const map = { all: Number(stats?.totals?.total || 0) };
+    (stats?.workStatus || []).forEach((s) => { map[s.value] = s.count; });
+    // 「待处理」= 工作进度还没走完的 5 个节点（待受理→待交付）
+    map.open = (stats?.workStatus || [])
+      .filter((s) => WORK_OPEN.includes(s.value))
+      .reduce((sum, s) => sum + Number(s.count || 0), 0);
     return map;
   }, [stats]);
 
@@ -75,7 +101,6 @@ export default function Tickets() {
           </div>
         </div>
         <div className="page-actions">
-          <button className="btn" onClick={() => navigate('/stats')}>数据看板</button>
           <button className="btn primary" onClick={() => navigate('/tickets/new')}>
              新建工单
           </button>
@@ -83,18 +108,41 @@ export default function Tickets() {
       </header>
 
       <div className="filters">
-        <div className="seg">
-          {TABS.map((t) => (
+        <span className="filter-label">{view === 'work' ? '工作' : '工单'}</span>
+        {view === 'work' ? (
+          <div className="seg">
+            {WORK_TABS.map((t) => (
+              <button
+                key={t.value}
+                className={filters.work_status === t.value ? 'on' : ''}
+                onClick={() => { setFilters((f) => ({ ...f, work_status: t.value })); setPage(1); }}
+              >
+                {t.label}
+                {t.value !== 'all' && workTabCount[t.value] != null ? <span className="n">{workTabCount[t.value]}</span> : null}
+              </button>
+            ))}
             <button
-              key={t.value}
-              className={filters.status === t.value ? 'on' : ''}
-              onClick={() => { setFilters((f) => ({ ...f, status: t.value })); setPage(1); }}
+              className={filters.work_status === 'open' ? 'on' : ''}
+              onClick={() => { setFilters((f) => ({ ...f, work_status: 'open' })); setPage(1); }}
             >
-              {t.label}
-              {t.value !== 'all' && tabCount[t.value] != null ? <span className="n">{tabCount[t.value]}</span> : null}
+              待处理
+              {workTabCount.open != null ? <span className="n">{workTabCount.open}</span> : null}
             </button>
-          ))}
-        </div>
+          </div>
+        ) : (
+          <div className="seg">
+            {TABS.map((t) => (
+              <button
+                key={t.value}
+                className={filters.status === t.value ? 'on' : ''}
+                onClick={() => { setFilters((f) => ({ ...f, status: t.value })); setPage(1); }}
+              >
+                {t.label}
+                {t.value !== 'all' && tabCount[t.value] != null ? <span className="n">{tabCount[t.value]}</span> : null}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="search">
           
@@ -130,7 +178,7 @@ export default function Tickets() {
         <div className="thead">
           <span>编号</span>
           <span>标题</span>
-          <span>状态</span>
+          <span>{view === 'work' ? '工作' : '状态'}</span>
           <span>优先级</span>
           <span>提交人</span>
           <span>处理人</span>
@@ -156,7 +204,11 @@ export default function Tickets() {
                 <span className="txt">{t.title}</span>
                 {t.comment_count ? <span className="t-no" style={{ color: '#4f4f4d' }}>{t.comment_count} 回复</span> : null}
               </span>
-              <span><span className={`badge ${STATUS[t.status]?.tone || ''}`}><i className="dot" />{STATUS[t.status]?.label || t.status}</span></span>
+              <span>
+                {view === 'work'
+                  ? <span className={`badge ${WORK_STATUS[t.work_status]?.tone || ''}`}><i className="dot" />{WORK_STATUS[t.work_status]?.label || t.work_status || '—'}</span>
+                  : <span className={`badge ${STATUS[t.status]?.tone || ''}`}><i className="dot" />{STATUS[t.status]?.label || t.status}</span>}
+              </span>
               <span className={`prio ${t.priority}`}>{PRIORITY[t.priority]?.en || t.priority}</span>
               <span className="t-meta">{t.reporter_name}</span>
               <span className="t-meta">{t.assignee_name || '—'}</span>

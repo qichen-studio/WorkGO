@@ -66,11 +66,11 @@ WorkGo-web/
 │   ├── vite.config.js           # dev server 5173，/api 代理到 127.0.0.1:4000
 │   ├── public/                  # 字体、图标等静态资源
 │   └── src/
-│       ├── main.jsx / App.jsx   # 路由与页面骨架（/setup、/login、/tickets、/tickets/:id、/stats、/users）
+│       ├── main.jsx / App.jsx   # 路由与页面骨架（/setup、/login、/tickets、/tickets/:id、/settings）
 │       ├── api.js               # 统一封装 /api 请求
 │       ├── auth.jsx             # 登录态、初始化状态与用户信息
 │       ├── styles.css           # Nothing 黑白点阵样式
-│       └── pages/               # Login / Setup / Tickets / TicketDetail / NewTicket / Stats / Settings(用户/系统)
+│       └── pages/               # Login / Setup / Tickets / TicketDetail / NewTicket / Settings(用户/系统)
 └── data/uploads/                # 本地开发时的附件目录（容器内对应 /app/data/uploads）
 ```
 
