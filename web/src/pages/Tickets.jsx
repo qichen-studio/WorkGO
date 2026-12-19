@@ -50,12 +50,11 @@ export default function Tickets() {
     let alive = true;
     setLoading(true);
     setError('');
-    // 「状态」统一按工作进度口径：工单视图也把所选状态作为 work_status 发送
-    const statusValue = view === 'work' ? filters.work_status : filters.status;
+    // 工单视图的状态页签按 status 过滤；工作视图按 work_status 过滤
     const params = {
       ...filters,
-      status: 'all',
-      work_status: statusValue && statusValue !== 'all' ? statusValue : 'all',
+      status: view === 'work' ? 'all' : filters.status,
+      work_status: view === 'work' ? filters.work_status : 'all',
       page,
       pageSize,
     };
@@ -71,9 +70,9 @@ export default function Tickets() {
   }, [filters, page, pageSize, view]);
 
   const tabCount = useMemo(() => {
-    // 状态页签计数也按工作进度分布，和筛选结果保持一致
+    // 工单视图的状态页签计数按工单状态分布
     const map = { all: Number(stats?.totals?.total || 0) };
-    (stats?.workStatus || []).forEach((s) => { map[s.value] = s.count; });
+    (stats?.status || []).forEach((s) => { map[s.value] = s.count; });
     return map;
   }, [stats]);
 

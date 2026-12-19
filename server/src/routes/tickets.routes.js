@@ -85,18 +85,17 @@ router.get('/tickets', requireAuth, async (req, res) => {
   }
 
   const { status, priority, category, q, assignee, scope } = req.query;
-  // status 筛选统一按工作进度（work_status）口径，兼容旧 status 参数
+  // 状态筛选：work_status 按工作进度过滤；status 按工单状态过滤
   const statusFilter = status && status !== 'all' ? String(status) : '';
-  if (req.query.work_status === 'open' || statusFilter === 'open') {
+  const workFilter = req.query.work_status && req.query.work_status !== 'all' ? String(req.query.work_status) : '';
+  if (workFilter === 'open') {
     where.push(`t.work_status IN (${WORK_OPEN.map(() => '?').join(',')})`);
     params.push(...WORK_OPEN);
-  } else if ((req.query.work_status && WORK_LABEL[req.query.work_status])) {
+  } else if (workFilter && WORK_LABEL[workFilter]) {
     where.push('t.work_status = ?');
-    params.push(req.query.work_status);
-  } else if (statusFilter && WORK_LABEL[statusFilter]) {
-    where.push('t.work_status = ?');
-    params.push(statusFilter);
-  } else if (statusFilter && STATUS_LABEL[statusFilter]) {
+    params.push(workFilter);
+  }
+  if (statusFilter && STATUS_LABEL[statusFilter]) {
     where.push('t.status = ?');
     params.push(statusFilter);
   }
